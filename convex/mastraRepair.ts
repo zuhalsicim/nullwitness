@@ -91,7 +91,7 @@ const sqlRepairWorkflow = createWorkflow({
   .commit();
 
 async function runMastraRepair(ddl: string, originalSql: string, rewriteSql: string) {
-  const run = sqlRepairWorkflow.createRun();
+  const run = await sqlRepairWorkflow.createRun();
   const res = await run.start({
     inputData: { ddl, originalSql, rewriteSql },
   });
