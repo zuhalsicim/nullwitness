@@ -1,0 +1,23 @@
+# NullWitness
+
+NullWitness is a live SQL three-valued logic (`TRUE` / `FALSE` / `UNKNOWN`) counterexample workbench built for [Build Break](https://buildbreak.sh/).
+
+Given a table schema (`CREATE TABLE` with `NOT NULL` and `CHECK (... IS NOT NULL)` constraints), an original SQL query, and a candidate rewrite, NullWitness searches minimal finite database instances containing `NULL` values to find the smallest concrete table where the two queries return different rows. When a rewrite holds only because of a `NOT NULL` constraint, it checks sensitivity by relaxing each constraint one by one.
+
+## Build Break Stack
+
+- **Convex**: Realtime shared workspaces, full-text search index, mutation and action pipelines, scheduled repair jobs, 6-hour drift-check cron, and a public HTTP webhook (`POST /api/verify`, `GET /api/health`).
+- **Mastra (`@mastra/core`)**: Two-step repair workflow (`convex/mastraRepair.ts`) that diagnoses the violated 3VL rule, proposes guarded SQL rewrites (`NOT EXISTS`, `IS NOT NULL` subquery guards, `IS DISTINCT FROM`, `COUNT(*)`, `UNION`, `LEFT JOIN ... ON`), and re-verifies each candidate against the witness engine.
+- **Firecrawl (`@mendable/firecrawl-js`)**: Scrapes public SQL migration docs or raw repository pages inside a Convex Node action (`convex/firecrawlImport.ts`), extracts `CREATE TABLE` and `SELECT` blocks, and checks candidate rewrites automatically.
+- **Sentry (`@sentry/react`)**: Client error boundary, breadcrumbs, and browser tracing wired in `src/main.tsx`.
+
+## Local Development
+
+```bash
+npm install
+npm test
+npx convex dev
+npm run dev
+```
+
+Copy `.env.example` to `.env.local` and set `VITE_CONVEX_URL` (and optionally `VITE_SENTRY_DSN`). Set `FIRECRAWL_API_KEY` in your Convex deployment environment to enable Firecrawl scraping.
