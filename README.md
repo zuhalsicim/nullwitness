@@ -2,6 +2,10 @@
 
 NullWitness is a live SQL three-valued logic (`TRUE` / `FALSE` / `UNKNOWN`) counterexample workbench built for [Build Break](https://buildbreak.sh/).
 
+- **Live App:** https://zuhalsicimkaradavut.com/nullwitness/
+- **Demo Video (1:01):** https://youtu.be/rGOULKCEPDA
+- **Build Log:** [`hackathon.md`](./hackathon.md)
+
 Given a table schema (`CREATE TABLE` with `NOT NULL` and `CHECK (... IS NOT NULL)` constraints), an original SQL query, and a candidate rewrite, NullWitness searches minimal finite database instances containing `NULL` values to find the smallest concrete table where the two queries return different rows. When a rewrite holds only because of a `NOT NULL` constraint, it checks sensitivity by relaxing each constraint one by one.
 
 ## Build Break Stack
