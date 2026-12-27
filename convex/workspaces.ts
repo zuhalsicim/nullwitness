@@ -61,7 +61,13 @@ export const getWorkspaceBySlug = query({
       .order("desc")
       .take(5);
 
-    return { workspace: ws, analyses, repairs, watchRuns };
+    const sandboxRuns = await ctx.db
+      .query("sandboxRuns")
+      .withIndex("by_workspace", (q) => q.eq("workspaceId", ws._id))
+      .order("desc")
+      .take(5);
+
+    return { workspace: ws, analyses, repairs, watchRuns, sandboxRuns };
   },
 });
 
@@ -363,5 +369,59 @@ export const recordWebhookAuditInternal = internalMutation({
     });
 
     return { workspaceId, result };
+  },
+});
+
+export const countRecentSandboxRunsInternal = internalQuery({
+  args: {
+    workspaceId: v.id("workspaces"),
+    sinceMs: v.number(),
+    globalSinceMs: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const wsRuns = await ctx.db
+      .query("sandboxRuns")
+      .withIndex("by_workspace", (q) =>
+        q.eq("workspaceId", args.workspaceId).gte("createdAt", args.sinceMs),
+      )
+      .take(50);
+
+    const gSince = args.globalSinceMs ?? args.sinceMs;
+    const globalRuns = await ctx.db
+      .query("sandboxRuns")
+      .withIndex("by_created", (q) => q.gte("createdAt", gSince))
+      .take(200);
+
+    return {
+      workspaceRecent: wsRuns.length,
+      globalRecent: globalRuns.length,
+    };
+  },
+});
+
+export const recordSandboxRunInternal = internalMutation({
+  args: {
+    workspaceId: v.id("workspaces"),
+    provider: v.string(),
+    sandboxId: v.optional(v.string()),
+    region: v.optional(v.string()),
+    engineVersion: v.string(),
+    status: v.string(),
+    diverged: v.boolean(),
+    matched3vl: v.boolean(),
+    originalColsJson: v.string(),
+    originalRowsJson: v.string(),
+    rewriteColsJson: v.string(),
+    rewriteRowsJson: v.string(),
+    seedSql: v.string(),
+    elapsedMs: v.number(),
+    note: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const id = await ctx.db.insert("sandboxRuns", {
+      ...args,
+      createdAt: Date.now(),
+    });
+    return { sandboxRunId: id };
   },
 });

@@ -21,7 +21,7 @@ http.route({
         ok: true,
         service: "nullwitness",
         engine: "kleene-3vl-bounded-witness",
-        partners: ["convex", "firecrawl", "mastra", "sentry"],
+        partners: ["convex", "daytona", "firecrawl", "mastra", "sentry"],
       }),
       { status: 200, headers: CORS_HEADERS },
     );

@@ -72,4 +72,25 @@ export default defineSchema({
     note: v.optional(v.string()),
     checkedAt: v.number(),
   }).index("by_workspace", ["workspaceId", "checkedAt"]),
+
+  sandboxRuns: defineTable({
+    workspaceId: v.id("workspaces"),
+    provider: v.string(),
+    sandboxId: v.optional(v.string()),
+    region: v.optional(v.string()),
+    engineVersion: v.string(),
+    status: v.string(),
+    diverged: v.boolean(),
+    matched3vl: v.boolean(),
+    originalColsJson: v.string(),
+    originalRowsJson: v.string(),
+    rewriteColsJson: v.string(),
+    rewriteRowsJson: v.string(),
+    seedSql: v.string(),
+    elapsedMs: v.number(),
+    note: v.optional(v.string()),
+    createdAt: v.number(),
+  })
+    .index("by_workspace", ["workspaceId", "createdAt"])
+    .index("by_created", ["createdAt"]),
 });

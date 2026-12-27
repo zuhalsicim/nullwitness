@@ -9,6 +9,7 @@
  */
 
 import type * as crons from "../crons.js";
+import type * as daytonaVerify from "../daytonaVerify.js";
 import type * as firecrawlImport from "../firecrawlImport.js";
 import type * as http from "../http.js";
 import type * as mastraRepair from "../mastraRepair.js";
@@ -22,6 +23,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   crons: typeof crons;
+  daytonaVerify: typeof daytonaVerify;
   firecrawlImport: typeof firecrawlImport;
   http: typeof http;
   mastraRepair: typeof mastraRepair;
