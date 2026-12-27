@@ -8,4 +8,5 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
   supermemorySync: { kind: "token bucket", rate: 25, period: MINUTE, capacity: 8 },
   composioDiscover: { kind: "token bucket", rate: 20, period: MINUTE, capacity: 6 },
   gitcafeImport: { kind: "token bucket", rate: 25, period: MINUTE, capacity: 8 },
+  tregSearch: { kind: "token bucket", rate: 15, period: MINUTE, capacity: 5 },
 });

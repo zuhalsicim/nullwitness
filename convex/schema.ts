@@ -156,6 +156,19 @@ export default defineSchema({
     createdAt: v.number(),
   }).index("by_workspace", ["workspaceId", "createdAt"]),
 
+  tregRuns: defineTable({
+    workspaceId: v.id("workspaces"),
+    provider: v.string(),
+    toolId: v.string(),
+    query: v.string(),
+    citationsJson: v.string(),
+    resultCount: v.number(),
+    elapsedMs: v.number(),
+    status: v.string(),
+    note: v.optional(v.string()),
+    createdAt: v.number(),
+  }).index("by_workspace", ["workspaceId", "createdAt"]),
+
   workosSessions: defineTable({
     token: v.string(),
     userId: v.string(),

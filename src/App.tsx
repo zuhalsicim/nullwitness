@@ -55,6 +55,13 @@ interface SupermemoryMatch {
   rule?: string;
 }
 
+interface TregCitation {
+  title: string;
+  url: string;
+  snippet: string;
+  source?: string;
+}
+
 function renderCell(val: Scalar) {
   if (val === null || val === undefined) {
     return <span className="null-chip">NULL</span>;
@@ -151,6 +158,7 @@ function ConvexConnectedWorkbench({ sentryConfigured }: { sentryConfigured: bool
   const rememberWorkspace = useAction(api.supermemoryRecall.rememberWorkspace);
   const recallSimilar = useAction(api.supermemoryRecall.recallSimilar);
   const prepareRemediationTools = useAction(api.composioAction.prepareRemediationTools);
+  const citeSqlDocs = useAction(api.tregSearch.citeSqlDocs);
   const getWorkosAuthStatus = useAction(api.workosAuth.getAuthStatus);
 
   const [seeded, setSeeded] = useState(false);
@@ -177,6 +185,7 @@ function ConvexConnectedWorkbench({ sentryConfigured }: { sentryConfigured: bool
   const [busyAudio, setBusyAudio] = useState(false);
   const [busyMemory, setBusyMemory] = useState(false);
   const [busyComposio, setBusyComposio] = useState(false);
+  const [busyTreg, setBusyTreg] = useState(false);
   const [workosInfo, setWorkosInfo] = useState<{
     configured: boolean;
     loginUrl: string | null;
@@ -429,6 +438,21 @@ function ConvexConnectedWorkbench({ sentryConfigured }: { sentryConfigured: bool
     }
   }
 
+  async function handleTregCitations() {
+    setBusyTreg(true);
+    setStatusNote(null);
+    try {
+      const wsId = await ensureWorkspaceId();
+      const res = await citeSqlDocs({ workspaceId: wsId });
+      setStatusNote(res.note);
+    } catch (err) {
+      Sentry.captureException(err);
+      setStatusNote(err instanceof Error ? err.message : "Treg SQL docs lookup failed.");
+    } finally {
+      setBusyTreg(false);
+    }
+  }
+
   function handleNewWorkspace() {
     const slug = `custom-${Date.now().toString(36)}`;
     setActiveSlug(slug);
@@ -462,6 +486,16 @@ function ConvexConnectedWorkbench({ sentryConfigured }: { sentryConfigured: bool
   const latestMemory = activeDetail?.memoryRuns?.[0];
   const latestRecall = activeDetail?.memoryRuns?.find((m) => m.action === "recall");
   const latestComposio = activeDetail?.composioRuns?.[0];
+  const latestTreg = activeDetail?.tregRuns?.[0];
+
+  let tregCitations: TregCitation[] = [];
+  if (latestTreg?.citationsJson) {
+    try {
+      tregCitations = JSON.parse(latestTreg.citationsJson) as TregCitation[];
+    } catch {
+      tregCitations = [];
+    }
+  }
 
   let recallMatches: SupermemoryMatch[] = [];
   if (latestRecall?.matchesJson) {
@@ -500,6 +534,7 @@ function ConvexConnectedWorkbench({ sentryConfigured }: { sentryConfigured: bool
           <span className="pill pill-accent">AssemblyAI</span>
           <span className="pill pill-accent">Supermemory</span>
           <span className="pill pill-accent">Composio</span>
+          <span className="pill pill-accent">Treg</span>
           <span className="pill">Git Cafe</span>
           <span className="pill">Revyl</span>
           <span className="pill">Sentry {sentryConfigured ? "Active" : "Wired"}</span>
@@ -1064,6 +1099,52 @@ function ConvexConnectedWorkbench({ sentryConfigured }: { sentryConfigured: bool
                     ? `Authenticated via WorkOS AuthKit as ${workosSession.email}.`
                     : "Public workbench runs with zero sign-in friction. Sign in with WorkOS AuthKit anytime for enterprise SSO session attribution."}
                 </p>
+              </div>
+
+              <div style={{ borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+                <div className="card-header" style={{ marginBottom: 6 }}>
+                  <h3 className="card-title">
+                    <Search size={15} /> Treg Routed SQL Docs Citations
+                  </h3>
+                  <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                    <span className="pill pill-accent">treg.web.search</span>
+                    <button
+                      type="button"
+                      className="btn"
+                      style={{ padding: "4px 10px", fontSize: 12 }}
+                      onClick={() => void handleTregCitations()}
+                      disabled={busyTreg}
+                    >
+                      <Search size={13} /> {busyTreg ? "Searching..." : "Cite SQL Docs"}
+                    </button>
+                  </div>
+                </div>
+                {latestTreg && (
+                  <p style={{ margin: "0 0 6px", fontSize: 12, color: "var(--muted)" }}>
+                    {latestTreg.note}
+                  </p>
+                )}
+                {tregCitations.length > 0 ? (
+                  <ul className="trace-list">
+                    {tregCitations.map((c, idx) => (
+                      <li key={idx}>
+                        <a
+                          href={c.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          style={{ color: "var(--accent)", textDecoration: "none", fontWeight: 600 }}
+                        >
+                          {c.title}
+                        </a>
+                        {c.snippet ? ` — ${c.snippet}` : ""}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <div className="empty-note">
+                    Query Treg&apos;s smart-routed tool catalog (<code>treg.web.search</code>) to fetch live PostgreSQL / SQLite documentation citations for this 3VL rule.
+                  </div>
+                )}
               </div>
             </div>
           </section>

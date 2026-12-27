@@ -36,6 +36,7 @@ http.route({
           "composio",
           "workos",
           "gitcafe",
+          "treg",
           "entire",
         ],
         optionalPartners: ["anchorbrowser"],

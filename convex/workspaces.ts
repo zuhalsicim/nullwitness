@@ -99,6 +99,12 @@ export const getWorkspaceBySlug = query({
       .order("desc")
       .take(4);
 
+    const tregRuns = await ctx.db
+      .query("tregRuns")
+      .withIndex("by_workspace", (q) => q.eq("workspaceId", ws._id))
+      .order("desc")
+      .take(4);
+
     return {
       workspace: ws,
       analyses,
@@ -109,6 +115,7 @@ export const getWorkspaceBySlug = query({
       audioBriefs,
       memoryRuns,
       composioRuns,
+      tregRuns,
     };
   },
 });
@@ -156,6 +163,7 @@ export const consumeRateLimitInternal = internalMutation({
       v.literal("supermemorySync"),
       v.literal("composioDiscover"),
       v.literal("gitcafeImport"),
+      v.literal("tregSearch"),
     ),
     key: v.optional(v.string()),
   },
@@ -653,6 +661,27 @@ export const recordComposioRunInternal = internalMutation({
       createdAt: Date.now(),
     });
     return { composioRunId: id };
+  },
+});
+
+export const recordTregRunInternal = internalMutation({
+  args: {
+    workspaceId: v.id("workspaces"),
+    provider: v.string(),
+    toolId: v.string(),
+    query: v.string(),
+    citationsJson: v.string(),
+    resultCount: v.number(),
+    elapsedMs: v.number(),
+    status: v.string(),
+    note: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const id = await ctx.db.insert("tregRuns", {
+      ...args,
+      createdAt: Date.now(),
+    });
+    return { tregRunId: id };
   },
 });
 

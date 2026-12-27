@@ -3,6 +3,7 @@ import {
   buildComposioGithubPayload,
   buildCounterexampleNarration,
   buildSupermemoryDocument,
+  buildTregSqlDocsQuery,
   normalizeGitCafeUrl,
   pcm16ToWav,
 } from "./partnerHelpers";
@@ -72,5 +73,14 @@ describe("partnerHelpers", () => {
     });
     expect(comment).toContain("BLOCKED");
     expect(comment).toContain("Verified Guarded Replacement");
+
+    const tregQuery = buildTregSqlDocsQuery({
+      title: "NOT IN vs NOT EXISTS NULL trap",
+      violatedRule: "NOT IN with nullable subquery",
+      dialect: "PostgreSQL",
+    });
+    expect(tregQuery).toContain("SQL three valued logic NULL");
+    expect(tregQuery).toContain("PostgreSQL");
+    expect(tregQuery.length).toBeLessThanOrEqual(140);
   });
 });
