@@ -13,7 +13,7 @@
 - **Auth:** WorkOS AuthKit (optional, public workbench remains no-login)
 - **AI models:** assemblyai-tts-1-1
 - **Started:** 2026-12-26T12:24:48Z
-- **Last updated:** 2026-12-27T12:48:00Z
+- **Last updated:** 2026-12-27T13:02:00Z
 
 ## Partner evidence
 
@@ -47,10 +47,10 @@ Added live SQL witness execution in ephemeral Daytona sandboxes (`@daytona/sdk`)
 ### 2026-12-27 - 01a4b8a
 Integrated Photon Insights (`@photon-ai/api` OTLP GenAI traces + `POST /api/photon` Standard Webhooks), checked in Anchor Browser Web Unlocker (`convex/anchorImport.ts`), and added Revyl (`@revyl/verify`) cloud browser verification (`verify.config.ts`, `.revyl/nullwitness.verify.mts`), confirmed with a passing 4-step live cloud browser session against production.
 
-### 2026-12-27 - working tree
-Upgraded NullWitness across 6 additional live-verified Build Break partners and hardened production stability (`21/21` Vitest tests passing, deployed live to `dapper-avocet-906.convex.cloud`):
+### 2026-12-27 - fdacc8a
+Upgraded NullWitness across 6 additional live-verified Build Break partners and hardened production stability (`21/21` Vitest tests passing, deployed live to `dapper-avocet-906.convex.cloud` and `https://zuhalsicimkaradavut.com/nullwitness/`):
 - **Convex `@convex-dev/rate-limiter` + File Storage:** registered `@convex-dev/rate-limiter` in `convex/convex.config.ts` / `convex/rateLimits.ts`, eliminated uncaught cooldown `Server Error` exceptions in `convex/daytonaVerify.ts`, and stored synthesized WAV audio in Convex File Storage.
-- **Firecrawl v4 live:** upgraded `convex/firecrawlImport.ts` to v4 `scrape()`, configured `FIRECRAWL_API_KEY` on production, and verified live scraping.
+- **Firecrawl v4 live:** upgraded `convex/firecrawlImport.ts` to v4 `scrape(..., { formats: ["markdown"], maxAge: 0 })`, configured `FIRECRAWL_API_KEY` on production, and verified live extraction of `CREATE TABLE` DDL + 2 `SELECT` queries from `README.md`.
 - **AssemblyAI (`assemblyai`):** added `convex/assemblyaiBrief.ts` + `pcm16ToWav` (`shared/partnerHelpers.ts`) synthesizing spoken 3VL diagnostic briefings via `assemblyai-tts-1-1` (`23.4s` WAV verified live on prod).
 - **Supermemory (`supermemory`):** added `convex/supermemoryRecall.ts` indexing verified SQL 3VL failure modes into `nullwitness-sql-3vl` and recalling similar bugs (`similarity: 0.82` verified live on prod).
 - **Composio (`@composio/core`):** added `convex/composioAction.ts` fetching live `GITHUB_CREATE_AN_ISSUE_COMMENT` and `GITHUB_CREATE_A_PULL_REQUEST` tool schemas and building schema-validated PR guard comments.

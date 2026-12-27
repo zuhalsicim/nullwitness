@@ -37,8 +37,8 @@ http.route({
           "workos",
           "gitcafe",
           "entire",
-          "anchorbrowser",
         ],
+        optionalPartners: ["anchorbrowser"],
       }),
       { status: 200, headers: CORS_HEADERS },
     );

@@ -19,7 +19,7 @@ async function scrapePageMarkdown(url: string): Promise<{ markdown: string; prov
   const apiKey = process.env.FIRECRAWL_API_KEY?.trim();
   if (apiKey) {
     const app = new Firecrawl({ apiKey });
-    const response = (await app.scrape(url, { formats: ["markdown"] })) as {
+    const response = (await app.scrape(url, { formats: ["markdown"], maxAge: 0 })) as {
       markdown?: string;
       data?: { markdown?: string };
       error?: string;
