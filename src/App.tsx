@@ -3,6 +3,7 @@ import * as Sentry from "@sentry/react";
 import { useAction, useMutation, useQuery } from "convex/react";
 import {
   AlertTriangle,
+  Box,
   CheckCircle2,
   Database,
   Flame,
@@ -102,6 +103,7 @@ function ConvexConnectedWorkbench({ sentryConfigured }: { sentryConfigured: bool
   const saveAndVerify = useMutation(api.workspaces.saveAndVerify);
   const runRepair = useAction(api.mastraRepair.runRepair);
   const importFromUrl = useAction(api.firecrawlImport.importFromUrl);
+  const verifyInSandbox = useAction(api.daytonaVerify.verifyInSandbox);
 
   const [seeded, setSeeded] = useState(false);
   useEffect(() => {
@@ -120,6 +122,7 @@ function ConvexConnectedWorkbench({ sentryConfigured }: { sentryConfigured: bool
   const [busySave, setBusySave] = useState(false);
   const [busyRepair, setBusyRepair] = useState(false);
   const [busyImport, setBusyImport] = useState(false);
+  const [busySandbox, setBusySandbox] = useState(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
 
   useEffect(() => {
@@ -225,6 +228,34 @@ function ConvexConnectedWorkbench({ sentryConfigured }: { sentryConfigured: bool
     }
   }
 
+  async function handleDaytonaVerify() {
+    setBusySandbox(true);
+    setStatusNote(null);
+    try {
+      const saved = await saveAndVerify({
+        slug: activeSlug,
+        title: title.trim() || activeSlug,
+        ddl,
+        originalSql,
+        rewriteSql,
+        watchedUrl: importUrl.trim() || undefined,
+        source: "manual",
+      });
+      Sentry.addBreadcrumb({
+        category: "nullwitness.daytona",
+        message: `Executing witness in Daytona sandbox for ${activeSlug}`,
+        level: "info",
+      });
+      const res = await verifyInSandbox({ workspaceId: saved.workspaceId });
+      setStatusNote(res.note);
+    } catch (err) {
+      Sentry.captureException(err);
+      setStatusNote(err instanceof Error ? err.message : "Daytona sandbox run failed.");
+    } finally {
+      setBusySandbox(false);
+    }
+  }
+
   function handleNewWorkspace() {
     const slug = `custom-${Date.now().toString(36)}`;
     setActiveSlug(slug);
@@ -266,6 +297,7 @@ function ConvexConnectedWorkbench({ sentryConfigured }: { sentryConfigured: bool
         </div>
         <div className="partner-strip">
           <span className="pill pill-ok">Convex Live</span>
+          <span className="pill pill-ok">Daytona Sandbox</span>
           <span className="pill pill-accent">Mastra Repair</span>
           <span className="pill pill-warn">Firecrawl Import</span>
           <span className="pill">Sentry {sentryConfigured ? "Active" : "Wired"}</span>
@@ -364,6 +396,14 @@ function ConvexConnectedWorkbench({ sentryConfigured }: { sentryConfigured: bool
                 disabled={busySave}
               >
                 <RefreshCw size={14} /> {busySave ? "Syncing..." : "Save & Sync on Convex"}
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => void handleDaytonaVerify()}
+                disabled={busySandbox || liveAnalysis.status === "parse_error"}
+              >
+                <Box size={14} /> {busySandbox ? "Running in Daytona..." : "Verify in Daytona Sandbox"}
               </button>
               <button
                 type="button"
@@ -541,6 +581,104 @@ function ConvexConnectedWorkbench({ sentryConfigured }: { sentryConfigured: bool
               </ul>
             </section>
           )}
+
+          {/* Daytona Live SQL Sandbox Execution */}
+          <section className="card">
+            <div className="card-header">
+              <h3 className="card-title">
+                <Box size={15} /> Daytona Live SQL Sandbox Execution
+              </h3>
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                <span className="pill pill-ok">@daytona/sdk ephemeral sandbox</span>
+                <button
+                  type="button"
+                  className="btn"
+                  style={{ padding: "4px 10px", fontSize: 12 }}
+                  onClick={() => void handleDaytonaVerify()}
+                  disabled={busySandbox || liveAnalysis.status === "parse_error"}
+                >
+                  <Box size={13} /> {busySandbox ? "Executing..." : "Run Witness in SQLite"}
+                </button>
+              </div>
+            </div>
+            {(() => {
+              const latest = activeDetail?.sandboxRuns?.[0];
+              if (!latest) {
+                return (
+                  <div className="empty-note">
+                    Click "Verify in Daytona Sandbox" to spin up a network-isolated ephemeral Daytona container, load the exact witness DDL and NULL rows into real SQLite, and compare actual returned rows side-by-side next to the 3VL verdict.
+                  </div>
+                );
+              }
+              let origCols: string[] = [];
+              let origRows: Row[] = [];
+              let rewCols: string[] = [];
+              let rewRows: Row[] = [];
+              try {
+                origCols = JSON.parse(latest.originalColsJson) as string[];
+                origRows = JSON.parse(latest.originalRowsJson) as Row[];
+                rewCols = JSON.parse(latest.rewriteColsJson) as string[];
+                rewRows = JSON.parse(latest.rewriteRowsJson) as Row[];
+              } catch {
+                // Keep empty arrays if JSON was malformed
+              }
+              return (
+                <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                    <span
+                      className={`pill ${
+                        latest.status === "diverged"
+                          ? "pill-danger"
+                          : latest.status === "matched"
+                            ? "pill-ok"
+                            : "pill-warn"
+                      }`}
+                    >
+                      {latest.status === "diverged"
+                        ? "Confirmed divergence in real SQLite"
+                        : latest.status === "matched"
+                          ? "Confirmed identical rows in real SQLite"
+                          : latest.status}
+                    </span>
+                    <span className="pill">{latest.engineVersion}</span>
+                    {latest.region && <span className="pill">region: {latest.region}</span>}
+                    {latest.sandboxId && (
+                      <span className="pill">sandbox: {latest.sandboxId.slice(0, 12)}</span>
+                    )}
+                    <span className="pill">{latest.elapsedMs} ms</span>
+                    {latest.matched3vl && (
+                      <span className="pill pill-ok">Agrees with 3VL engine</span>
+                    )}
+                  </div>
+                  {latest.note && (
+                    <p style={{ margin: 0, fontSize: 12.5, color: "var(--muted)" }}>{latest.note}</p>
+                  )}
+                  {(latest.status === "diverged" || latest.status === "matched") && (
+                    <div className="table-grid">
+                      <ResultMiniTable
+                        title="Original Query (Daytona SQLite)"
+                        cols={origCols}
+                        rows={origRows}
+                      />
+                      <ResultMiniTable
+                        title="Rewrite Query (Daytona SQLite)"
+                        cols={rewCols}
+                        rows={rewRows}
+                      />
+                    </div>
+                  )}
+                  <details>
+                    <summary style={{ cursor: "pointer", fontSize: 12, color: "var(--muted)" }}>
+                      Executed witness DDL and INSERT statements
+                    </summary>
+                    <pre className="code-block" style={{ marginTop: 8 }}>
+                      {latest.seedSql}
+                    </pre>
+                  </details>
+                </div>
+              );
+            })()}
+          </section>
 
           {/* Mastra Guarded Repairs + Firecrawl URL Importer */}
           <section className="two-col">
