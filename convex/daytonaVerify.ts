@@ -140,6 +140,14 @@ export const verifyInSandbox = action({
         note,
       });
 
+      if (process.env.PHOTON_API_KEY && process.env.PHOTON_PROJECT_ID) {
+        await ctx.scheduler.runAfter(0, internal.photonTelemetry.emitRunTraceInternal, {
+          workspaceId: args.workspaceId,
+          trigger: "daytona",
+          daytonaDiverged: parsed.diverged,
+        });
+      }
+
       return {
         status,
         provider: "daytona",

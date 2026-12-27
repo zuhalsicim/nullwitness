@@ -132,6 +132,13 @@ export const runRepair = action({
       engine: "@mastra/core workflow + 3VL witness verifier",
       candidates: out.candidates,
     });
+    if (process.env.PHOTON_API_KEY && process.env.PHOTON_PROJECT_ID) {
+      await ctx.scheduler.runAfter(0, internal.photonTelemetry.emitRunTraceInternal, {
+        workspaceId: args.workspaceId,
+        trigger: "mastra",
+        repairsCount: out.candidates.length,
+      });
+    }
     return out;
   },
 });

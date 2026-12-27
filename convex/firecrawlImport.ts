@@ -5,30 +5,14 @@ import FirecrawlApp from "@mendable/firecrawl-js";
 import { action, internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { analyzeRewrite } from "../shared/sql3vl";
+import { extractSqlFromDocument } from "../shared/sqlExtract";
 
 function extractSqlBlocks(markdown: string): {
   ddl: string;
   selects: string[];
 } {
-  const blocks: string[] = [];
-  const fenceRe = /```(?:sql|postgresql|postgres|sqlite)?\s*\n([\s\S]*?)```/gi;
-  let m: RegExpExecArray | null;
-  while ((m = fenceRe.exec(markdown)) !== null) {
-    blocks.push(m[1]);
-  }
-  const source = blocks.length > 0 ? blocks.join("\n;\n") : markdown;
-  const statements = source
-    .split(/;\s*(?:\n|$)/)
-    .map((s) => s.trim())
-    .filter((s) => s.length > 8);
-
-  const ddls = statements.filter((s) => /\bCREATE\s+TABLE\b/i.test(s));
-  const selects = statements.filter((s) => /^\s*SELECT\b/i.test(s));
-
-  return {
-    ddl: ddls.map((d) => `${d};`).join("\n\n"),
-    selects: selects.map((s) => `${s};`),
-  };
+  const { ddl, selects } = extractSqlFromDocument(markdown);
+  return { ddl, selects };
 }
 
 async function scrapePageMarkdown(url: string): Promise<{ markdown: string; provider: string }> {

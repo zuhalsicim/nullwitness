@@ -67,7 +67,13 @@ export const getWorkspaceBySlug = query({
       .order("desc")
       .take(5);
 
-    return { workspace: ws, analyses, repairs, watchRuns, sandboxRuns };
+    const photonRuns = await ctx.db
+      .query("photonRuns")
+      .withIndex("by_workspace", (q) => q.eq("workspaceId", ws._id))
+      .order("desc")
+      .take(5);
+
+    return { workspace: ws, analyses, repairs, watchRuns, sandboxRuns, photonRuns };
   },
 });
 
@@ -150,7 +156,9 @@ export const saveAndVerify = mutation({
       v.union(
         v.literal("manual"),
         v.literal("firecrawl"),
+        v.literal("anchorbrowser"),
         v.literal("mastra"),
+        v.literal("photon"),
         v.literal("http_webhook"),
         v.literal("cron"),
       ),
@@ -297,7 +305,7 @@ export const recordWatchRunInternal = internalMutation({
         violatedRule: result.witness?.violatedRule,
         checkedInstances: result.checkedInstances,
         elapsedMs: result.elapsedMs,
-        source: "firecrawl",
+        source: args.provider === "anchorbrowser" ? "anchorbrowser" : "firecrawl",
         createdAt: now,
       });
     }
@@ -423,5 +431,81 @@ export const recordSandboxRunInternal = internalMutation({
       createdAt: Date.now(),
     });
     return { sandboxRunId: id };
+  },
+});
+
+export const countRecentWatchRunsInternal = internalQuery({
+  args: {
+    workspaceId: v.id("workspaces"),
+    sinceMs: v.number(),
+    globalSinceMs: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const wsRuns = await ctx.db
+      .query("watchRuns")
+      .withIndex("by_workspace", (q) =>
+        q.eq("workspaceId", args.workspaceId).gte("checkedAt", args.sinceMs),
+      )
+      .take(50);
+
+    const gSince = args.globalSinceMs ?? args.sinceMs;
+    const globalRuns = await ctx.db
+      .query("watchRuns")
+      .withIndex("by_checked", (q) => q.gte("checkedAt", gSince))
+      .take(200);
+
+    return {
+      workspaceRecent: wsRuns.length,
+      globalRecent: globalRuns.length,
+    };
+  },
+});
+
+export const countRecentPhotonRunsInternal = internalQuery({
+  args: {
+    workspaceId: v.id("workspaces"),
+    sinceMs: v.number(),
+    globalSinceMs: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const wsRuns = await ctx.db
+      .query("photonRuns")
+      .withIndex("by_workspace", (q) =>
+        q.eq("workspaceId", args.workspaceId).gte("createdAt", args.sinceMs),
+      )
+      .take(50);
+
+    const gSince = args.globalSinceMs ?? args.sinceMs;
+    const globalRuns = await ctx.db
+      .query("photonRuns")
+      .withIndex("by_created", (q) => q.gte("createdAt", gSince))
+      .take(200);
+
+    return {
+      workspaceRecent: wsRuns.length,
+      globalRecent: globalRuns.length,
+    };
+  },
+});
+
+export const recordPhotonRunInternal = internalMutation({
+  args: {
+    workspaceId: v.id("workspaces"),
+    projectId: v.string(),
+    projectName: v.string(),
+    traceId: v.string(),
+    trigger: v.string(),
+    status: v.string(),
+    httpStatus: v.number(),
+    spacesCount: v.number(),
+    elapsedMs: v.number(),
+    note: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const id = await ctx.db.insert("photonRuns", {
+      ...args,
+      createdAt: Date.now(),
+    });
+    return { photonRunId: id };
   },
 });

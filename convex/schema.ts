@@ -42,7 +42,9 @@ export default defineSchema({
     source: v.union(
       v.literal("manual"),
       v.literal("firecrawl"),
+      v.literal("anchorbrowser"),
       v.literal("mastra"),
+      v.literal("photon"),
       v.literal("http_webhook"),
       v.literal("cron"),
     ),
@@ -71,7 +73,25 @@ export default defineSchema({
     status: v.string(),
     note: v.optional(v.string()),
     checkedAt: v.number(),
-  }).index("by_workspace", ["workspaceId", "checkedAt"]),
+  })
+    .index("by_workspace", ["workspaceId", "checkedAt"])
+    .index("by_checked", ["checkedAt"]),
+
+  photonRuns: defineTable({
+    workspaceId: v.id("workspaces"),
+    projectId: v.string(),
+    projectName: v.string(),
+    traceId: v.string(),
+    trigger: v.string(),
+    status: v.string(),
+    httpStatus: v.number(),
+    spacesCount: v.number(),
+    elapsedMs: v.number(),
+    note: v.optional(v.string()),
+    createdAt: v.number(),
+  })
+    .index("by_workspace", ["workspaceId", "createdAt"])
+    .index("by_created", ["createdAt"]),
 
   sandboxRuns: defineTable({
     workspaceId: v.id("workspaces"),

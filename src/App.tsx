@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import * as Sentry from "@sentry/react";
 import { useAction, useMutation, useQuery } from "convex/react";
 import {
+  Activity,
   AlertTriangle,
+  Anchor,
   Box,
   CheckCircle2,
   Database,
@@ -103,7 +105,9 @@ function ConvexConnectedWorkbench({ sentryConfigured }: { sentryConfigured: bool
   const saveAndVerify = useMutation(api.workspaces.saveAndVerify);
   const runRepair = useAction(api.mastraRepair.runRepair);
   const importFromUrl = useAction(api.firecrawlImport.importFromUrl);
+  const renderWithAnchor = useAction(api.anchorImport.renderAndImportUrl);
   const verifyInSandbox = useAction(api.daytonaVerify.verifyInSandbox);
+  const emitPhotonTrace = useAction(api.photonTelemetry.emitRunTrace);
 
   const [seeded, setSeeded] = useState(false);
   useEffect(() => {
@@ -122,7 +126,9 @@ function ConvexConnectedWorkbench({ sentryConfigured }: { sentryConfigured: bool
   const [busySave, setBusySave] = useState(false);
   const [busyRepair, setBusyRepair] = useState(false);
   const [busyImport, setBusyImport] = useState(false);
+  const [busyAnchor, setBusyAnchor] = useState(false);
   const [busySandbox, setBusySandbox] = useState(false);
+  const [busyPhoton, setBusyPhoton] = useState(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
 
   useEffect(() => {
@@ -228,6 +234,67 @@ function ConvexConnectedWorkbench({ sentryConfigured }: { sentryConfigured: bool
     }
   }
 
+  async function handleAnchorImport() {
+    if (!importUrl.trim()) return;
+    let wsId: Id<"workspaces"> | undefined = activeDetail?.workspace?._id;
+    setBusyAnchor(true);
+    setStatusNote(null);
+    try {
+      if (!wsId) {
+        const res = await saveAndVerify({
+          slug: activeSlug,
+          title: title.trim() || activeSlug,
+          ddl,
+          originalSql,
+          rewriteSql,
+          watchedUrl: importUrl.trim(),
+          source: "manual",
+        });
+        wsId = res.workspaceId;
+      }
+      Sentry.addBreadcrumb({
+        category: "nullwitness.anchorbrowser",
+        message: `Rendering SQL URL in Anchor Browser for ${activeSlug}`,
+        level: "info",
+      });
+      const res = await renderWithAnchor({ workspaceId: wsId, url: importUrl.trim() });
+      setStatusNote(res.note);
+    } catch (err) {
+      Sentry.captureException(err);
+      setStatusNote(err instanceof Error ? err.message : "Anchor Browser render failed.");
+    } finally {
+      setBusyAnchor(false);
+    }
+  }
+
+  async function handleEmitPhotonTrace() {
+    setBusyPhoton(true);
+    setStatusNote(null);
+    try {
+      const saved = await saveAndVerify({
+        slug: activeSlug,
+        title: title.trim() || activeSlug,
+        ddl,
+        originalSql,
+        rewriteSql,
+        watchedUrl: importUrl.trim() || undefined,
+        source: "manual",
+      });
+      Sentry.addBreadcrumb({
+        category: "nullwitness.photon",
+        message: `Streaming OTLP trace to Photon Insights for ${activeSlug}`,
+        level: "info",
+      });
+      const res = await emitPhotonTrace({ workspaceId: saved.workspaceId, trigger: "manual" });
+      setStatusNote(res.note);
+    } catch (err) {
+      Sentry.captureException(err);
+      setStatusNote(err instanceof Error ? err.message : "Photon trace sync failed.");
+    } finally {
+      setBusyPhoton(false);
+    }
+  }
+
   async function handleDaytonaVerify() {
     setBusySandbox(true);
     setStatusNote(null);
@@ -298,8 +365,11 @@ function ConvexConnectedWorkbench({ sentryConfigured }: { sentryConfigured: bool
         <div className="partner-strip">
           <span className="pill pill-ok">Convex Live</span>
           <span className="pill pill-ok">Daytona Sandbox</span>
+          <span className="pill pill-ok">Photon Insights</span>
+          <span className="pill pill-accent">Anchor Browser</span>
           <span className="pill pill-accent">Mastra Repair</span>
-          <span className="pill pill-warn">Firecrawl Import</span>
+          <span className="pill pill-warn">Firecrawl</span>
+          <span className="pill">Revyl Verify</span>
           <span className="pill">Sentry {sentryConfigured ? "Active" : "Wired"}</span>
         </div>
       </header>
@@ -736,13 +806,14 @@ function ConvexConnectedWorkbench({ sentryConfigured }: { sentryConfigured: bool
               <div>
                 <div className="card-header">
                   <h3 className="card-title">
-                    <Flame size={15} /> Import SQL / Migrations via Firecrawl
+                    <Flame size={15} /> Import SQL via Firecrawl or Anchor Browser
                   </h3>
                   <span className="pill pill-warn">Cron re-checked every 6h</span>
                 </div>
                 <p style={{ margin: "0 0 10px", fontSize: 12.5, color: "var(--muted)" }}>
-                  Paste a public docs page, blog post, or raw GitHub SQL URL. Convex runs a Node action with{" "}
-                  <code>@mendable/firecrawl-js</code> to extract DDL and SQL pairs and check them automatically.
+                  Paste a public docs page, PR diff, or raw GitHub SQL URL. Scrape markdown with{" "}
+                  <code>@mendable/firecrawl-js</code> or render JS-heavy pages in cloud Chromium with{" "}
+                  <code>anchorbrowser</code> Web Unlocker.
                 </p>
                 <div className="inline-form">
                   <input
@@ -755,9 +826,17 @@ function ConvexConnectedWorkbench({ sentryConfigured }: { sentryConfigured: bool
                     type="button"
                     className="btn"
                     onClick={() => void handleFirecrawlImport()}
-                    disabled={busyImport || !importUrl.trim()}
+                    disabled={busyImport || busyAnchor || !importUrl.trim()}
                   >
-                    <Globe size={14} /> {busyImport ? "Scraping..." : "Scrape & Check"}
+                    <Globe size={14} /> {busyImport ? "Scraping..." : "Firecrawl"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => void handleAnchorImport()}
+                    disabled={busyAnchor || busyImport || !importUrl.trim()}
+                  >
+                    <Anchor size={14} /> {busyAnchor ? "Rendering..." : "Anchor Browser"}
                   </button>
                 </div>
                 {activeDetail?.watchRuns && activeDetail.watchRuns.length > 0 && (
@@ -772,11 +851,65 @@ function ConvexConnectedWorkbench({ sentryConfigured }: { sentryConfigured: bool
               </div>
 
               <div style={{ borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+                <div className="card-header" style={{ marginBottom: 8 }}>
+                  <h3 className="card-title">
+                    <Activity size={15} /> Photon Insights & Messaging Webhook
+                  </h3>
+                  <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                    <span className="pill pill-ok">@photon-ai/api</span>
+                    <button
+                      type="button"
+                      className="btn"
+                      style={{ padding: "4px 10px", fontSize: 12 }}
+                      onClick={() => void handleEmitPhotonTrace()}
+                      disabled={busyPhoton}
+                    >
+                      <Activity size={13} /> {busyPhoton ? "Streaming..." : "Emit Photon Trace"}
+                    </button>
+                  </div>
+                </div>
+                {(() => {
+                  const latestPhoton = activeDetail?.photonRuns?.[0];
+                  if (!latestPhoton) {
+                    return (
+                      <div className="empty-note" style={{ marginBottom: 10 }}>
+                        Streams GenAI OpenTelemetry traces for Mastra repairs and Daytona runs to Photon Insights and exposes{" "}
+                        <code>POST /api/photon</code> for incoming SQL checks over Photon channels.
+                      </div>
+                    );
+                  }
+                  return (
+                    <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 10 }}>
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                        <span
+                          className={`pill ${
+                            latestPhoton.status === "ingested" ? "pill-ok" : "pill-warn"
+                          }`}
+                        >
+                          {latestPhoton.status === "ingested"
+                            ? `Photon Insights HTTP ${latestPhoton.httpStatus}`
+                            : latestPhoton.status}
+                        </span>
+                        <span className="pill">trace: {latestPhoton.traceId.slice(0, 12)}</span>
+                        <span className="pill">trigger: {latestPhoton.trigger}</span>
+                        <span className="pill">{latestPhoton.elapsedMs} ms</span>
+                      </div>
+                      {latestPhoton.note && (
+                        <p style={{ margin: 0, fontSize: 12, color: "var(--muted)" }}>
+                          {latestPhoton.note}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })()}
+              </div>
+
+              <div style={{ borderTop: "1px solid var(--border)", paddingTop: 12 }}>
                 <div className="card-header" style={{ marginBottom: 4 }}>
                   <h3 className="card-title">
-                    <Terminal size={15} /> Convex HTTP CI Webhook
+                    <Terminal size={15} /> Convex HTTP CI & Photon Webhooks
                   </h3>
-                  <span className="pill">POST /api/verify</span>
+                  <span className="pill">POST /api/verify · /api/photon</span>
                 </div>
                 <pre className="code-block">
 {`curl -X POST ${convexSiteUrl || "https://<deployment>.convex.site"}/api/verify \\

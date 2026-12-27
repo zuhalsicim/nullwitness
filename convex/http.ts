@@ -21,7 +21,16 @@ http.route({
         ok: true,
         service: "nullwitness",
         engine: "kleene-3vl-bounded-witness",
-        partners: ["convex", "daytona", "firecrawl", "mastra", "sentry"],
+        partners: [
+          "convex",
+          "daytona",
+          "photon",
+          "anchorbrowser",
+          "firecrawl",
+          "mastra",
+          "revyl",
+          "sentry",
+        ],
       }),
       { status: 200, headers: CORS_HEADERS },
     );
@@ -93,6 +102,40 @@ http.route({
       }),
       { status: 200, headers: CORS_HEADERS },
     );
+  }),
+});
+
+http.route({
+  path: "/api/photon",
+  method: "OPTIONS",
+  handler: httpAction(async () => new Response(null, { status: 204, headers: CORS_HEADERS })),
+});
+
+http.route({
+  path: "/api/photon",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    const rawBody = await request.text();
+    try {
+      const result = await ctx.runAction(internal.photonTelemetry.handleWebhookInternal, {
+        rawBody,
+        webhookId: request.headers.get("webhook-id") ?? undefined,
+        webhookTimestamp: request.headers.get("webhook-timestamp") ?? undefined,
+        webhookSignature: request.headers.get("webhook-signature") ?? undefined,
+      });
+      return new Response(JSON.stringify(result), {
+        status: 200,
+        headers: CORS_HEADERS,
+      });
+    } catch (err) {
+      return new Response(
+        JSON.stringify({
+          ok: false,
+          error: err instanceof Error ? err.message : String(err),
+        }),
+        { status: 400, headers: CORS_HEADERS },
+      );
+    }
   }),
 });
 
