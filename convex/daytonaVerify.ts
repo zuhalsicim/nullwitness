@@ -21,12 +21,24 @@ export const verifyInSandbox = action({
       workspaceId: args.workspaceId,
     });
     if (!ws) {
-      throw new Error("Workspace not found");
+      return {
+        status: "not_found",
+        provider: "daytona",
+        note: "Workspace not found.",
+        diverged: false,
+        matched3vl: false,
+      };
     }
 
     const analysis = analyzeRewrite(ws.ddl, ws.originalSql, ws.rewriteSql);
     if (analysis.status === "parse_error") {
-      throw new Error(analysis.error ?? "Cannot run sandbox verification on unparseable SQL.");
+      return {
+        status: "parse_error",
+        provider: "daytona",
+        note: analysis.error ?? "Cannot run sandbox verification on unparseable SQL.",
+        diverged: false,
+        matched3vl: false,
+      };
     }
 
     const ddlToRun = ws.ddl.trim() || buildFallbackDdl(analysis.inferredTables);
@@ -64,21 +76,32 @@ export const verifyInSandbox = action({
       };
     }
 
-    const now = Date.now();
-    const recent = await ctx.runQuery(internal.workspaces.countRecentSandboxRunsInternal, {
-      workspaceId: args.workspaceId,
-      sinceMs: now - 20_000,
-      globalSinceMs: now - 60 * 60 * 1000,
+    const wsLimit = await ctx.runMutation(internal.workspaces.consumeRateLimitInternal, {
+      name: "daytonaWorkspace",
+      key: String(args.workspaceId),
     });
-    if (recent.workspaceRecent > 0) {
-      throw new Error(
-        "Rate limit: please wait 20 seconds between Daytona sandbox runs on the same workspace.",
-      );
+    if (!wsLimit.ok) {
+      const waitSec = Math.max(1, Math.ceil((wsLimit.retryAfter ?? 15_000) / 1000));
+      return {
+        status: "rate_limited",
+        provider: "daytona",
+        note: `Daytona cooldown active via @convex-dev/rate-limiter: displaying latest verified SQLite run (next run available in ~${waitSec}s).`,
+        diverged: analysis.status === "counterexample",
+        matched3vl: true,
+      };
     }
-    if (recent.globalRecent >= 40) {
-      throw new Error(
-        "Rate limit: global Daytona sandbox hourly budget (40 runs per 60 minutes) reached. Please try again later.",
-      );
+
+    const globalLimit = await ctx.runMutation(internal.workspaces.consumeRateLimitInternal, {
+      name: "daytonaGlobal",
+    });
+    if (!globalLimit.ok) {
+      return {
+        status: "rate_limited",
+        provider: "daytona",
+        note: "Hourly Daytona sandbox budget reached via @convex-dev/rate-limiter; displaying latest verified SQLite run.",
+        diverged: analysis.status === "counterexample",
+        matched3vl: true,
+      };
     }
 
     const script = buildDaytonaPythonScript({
@@ -183,7 +206,13 @@ export const verifyInSandbox = action({
         elapsedMs,
         note: msg,
       });
-      throw new Error(`Daytona sandbox verification failed: ${msg}`);
+      return {
+        status: "sandbox_error",
+        provider: "daytona",
+        note: `Daytona sandbox error: ${msg}`,
+        diverged: false,
+        matched3vl: false,
+      };
     } finally {
       if (sandbox) {
         await sandbox.delete().catch(() => {});

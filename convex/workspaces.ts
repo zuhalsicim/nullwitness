@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { internal } from "./_generated/api";
+import { rateLimiter } from "./rateLimits";
 import { analyzeRewrite } from "../shared/sql3vl";
 import { SQL_PRESETS } from "../shared/presets";
 
@@ -59,7 +60,7 @@ export const getWorkspaceBySlug = query({
       .query("watchRuns")
       .withIndex("by_workspace", (q) => q.eq("workspaceId", ws._id))
       .order("desc")
-      .take(5);
+      .take(6);
 
     const sandboxRuns = await ctx.db
       .query("sandboxRuns")
@@ -73,7 +74,61 @@ export const getWorkspaceBySlug = query({
       .order("desc")
       .take(5);
 
-    return { workspace: ws, analyses, repairs, watchRuns, sandboxRuns, photonRuns };
+    const rawAudioBriefs = await ctx.db
+      .query("audioBriefs")
+      .withIndex("by_workspace", (q) => q.eq("workspaceId", ws._id))
+      .order("desc")
+      .take(3);
+
+    const audioBriefs = await Promise.all(
+      rawAudioBriefs.map(async (b) => ({
+        ...b,
+        audioUrl: b.storageId ? await ctx.storage.getUrl(b.storageId) : null,
+      })),
+    );
+
+    const memoryRuns = await ctx.db
+      .query("memoryRuns")
+      .withIndex("by_workspace", (q) => q.eq("workspaceId", ws._id))
+      .order("desc")
+      .take(5);
+
+    const composioRuns = await ctx.db
+      .query("composioRuns")
+      .withIndex("by_workspace", (q) => q.eq("workspaceId", ws._id))
+      .order("desc")
+      .take(4);
+
+    return {
+      workspace: ws,
+      analyses,
+      repairs,
+      watchRuns,
+      sandboxRuns,
+      photonRuns,
+      audioBriefs,
+      memoryRuns,
+      composioRuns,
+    };
+  },
+});
+
+export const getWorkosSession = query({
+  args: { token: v.string() },
+  handler: async (ctx, args) => {
+    if (!args.token.trim()) return null;
+    const sess = await ctx.db
+      .query("workosSessions")
+      .withIndex("by_token", (q) => q.eq("token", args.token))
+      .first();
+    if (!sess) return null;
+    return {
+      userId: sess.userId,
+      email: sess.email,
+      firstName: sess.firstName,
+      lastName: sess.lastName,
+      organizationName: sess.organizationName,
+    };
   },
 });
 
@@ -89,6 +144,26 @@ export const listWatchedWorkspacesInternal = internalQuery({
   handler: async (ctx) => {
     const all = await ctx.db.query("workspaces").withIndex("by_updated").order("desc").take(50);
     return all.filter((w) => Boolean(w.watchedUrl));
+  },
+});
+
+export const consumeRateLimitInternal = internalMutation({
+  args: {
+    name: v.union(
+      v.literal("daytonaWorkspace"),
+      v.literal("daytonaGlobal"),
+      v.literal("assemblyaiTts"),
+      v.literal("supermemorySync"),
+      v.literal("composioDiscover"),
+      v.literal("gitcafeImport"),
+    ),
+    key: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const res = args.key
+      ? await rateLimiter.limit(ctx, args.name, { key: args.key })
+      : await rateLimiter.limit(ctx, args.name);
+    return { ok: res.ok, retryAfter: res.retryAfter };
   },
 });
 
@@ -157,6 +232,7 @@ export const saveAndVerify = mutation({
         v.literal("manual"),
         v.literal("firecrawl"),
         v.literal("anchorbrowser"),
+        v.literal("gitcafe"),
         v.literal("mastra"),
         v.literal("photon"),
         v.literal("http_webhook"),
@@ -305,7 +381,12 @@ export const recordWatchRunInternal = internalMutation({
         violatedRule: result.witness?.violatedRule,
         checkedInstances: result.checkedInstances,
         elapsedMs: result.elapsedMs,
-        source: args.provider === "anchorbrowser" ? "anchorbrowser" : "firecrawl",
+        source:
+          args.provider === "anchorbrowser"
+            ? "anchorbrowser"
+            : args.provider === "gitcafe"
+              ? "gitcafe"
+              : "firecrawl",
         createdAt: now,
       });
     }
@@ -507,5 +588,88 @@ export const recordPhotonRunInternal = internalMutation({
       createdAt: Date.now(),
     });
     return { photonRunId: id };
+  },
+});
+
+export const recordAudioBriefInternal = internalMutation({
+  args: {
+    workspaceId: v.id("workspaces"),
+    provider: v.string(),
+    model: v.string(),
+    voiceId: v.optional(v.string()),
+    storageId: v.optional(v.id("_storage")),
+    durationMs: v.number(),
+    billedCharacters: v.number(),
+    script: v.string(),
+    status: v.string(),
+    note: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const id = await ctx.db.insert("audioBriefs", {
+      ...args,
+      createdAt: Date.now(),
+    });
+    return { audioBriefId: id };
+  },
+});
+
+export const recordMemoryRunInternal = internalMutation({
+  args: {
+    workspaceId: v.id("workspaces"),
+    provider: v.string(),
+    action: v.string(),
+    namespace: v.string(),
+    documentId: v.optional(v.string()),
+    query: v.optional(v.string()),
+    matchesJson: v.optional(v.string()),
+    matchCount: v.number(),
+    elapsedMs: v.number(),
+    status: v.string(),
+    note: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const id = await ctx.db.insert("memoryRuns", {
+      ...args,
+      createdAt: Date.now(),
+    });
+    return { memoryRunId: id };
+  },
+});
+
+export const recordComposioRunInternal = internalMutation({
+  args: {
+    workspaceId: v.id("workspaces"),
+    provider: v.string(),
+    toolSlugsJson: v.string(),
+    schemaSummaryJson: v.string(),
+    draftComment: v.string(),
+    elapsedMs: v.number(),
+    status: v.string(),
+    note: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const id = await ctx.db.insert("composioRuns", {
+      ...args,
+      createdAt: Date.now(),
+    });
+    return { composioRunId: id };
+  },
+});
+
+export const recordWorkosSessionInternal = internalMutation({
+  args: {
+    token: v.string(),
+    userId: v.string(),
+    email: v.string(),
+    firstName: v.optional(v.string()),
+    lastName: v.optional(v.string()),
+    organizationName: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const id = await ctx.db.insert("workosSessions", {
+      ...args,
+      createdAt: Date.now(),
+    });
+    return { sessionId: id };
   },
 });

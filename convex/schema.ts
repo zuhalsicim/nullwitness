@@ -43,6 +43,7 @@ export default defineSchema({
       v.literal("manual"),
       v.literal("firecrawl"),
       v.literal("anchorbrowser"),
+      v.literal("gitcafe"),
       v.literal("mastra"),
       v.literal("photon"),
       v.literal("http_webhook"),
@@ -113,4 +114,55 @@ export default defineSchema({
   })
     .index("by_workspace", ["workspaceId", "createdAt"])
     .index("by_created", ["createdAt"]),
+
+  audioBriefs: defineTable({
+    workspaceId: v.id("workspaces"),
+    provider: v.string(),
+    model: v.string(),
+    voiceId: v.optional(v.string()),
+    storageId: v.optional(v.id("_storage")),
+    durationMs: v.number(),
+    billedCharacters: v.number(),
+    script: v.string(),
+    status: v.string(),
+    note: v.optional(v.string()),
+    createdAt: v.number(),
+  }).index("by_workspace", ["workspaceId", "createdAt"]),
+
+  memoryRuns: defineTable({
+    workspaceId: v.id("workspaces"),
+    provider: v.string(),
+    action: v.string(),
+    namespace: v.string(),
+    documentId: v.optional(v.string()),
+    query: v.optional(v.string()),
+    matchesJson: v.optional(v.string()),
+    matchCount: v.number(),
+    elapsedMs: v.number(),
+    status: v.string(),
+    note: v.optional(v.string()),
+    createdAt: v.number(),
+  }).index("by_workspace", ["workspaceId", "createdAt"]),
+
+  composioRuns: defineTable({
+    workspaceId: v.id("workspaces"),
+    provider: v.string(),
+    toolSlugsJson: v.string(),
+    schemaSummaryJson: v.string(),
+    draftComment: v.string(),
+    elapsedMs: v.number(),
+    status: v.string(),
+    note: v.optional(v.string()),
+    createdAt: v.number(),
+  }).index("by_workspace", ["workspaceId", "createdAt"]),
+
+  workosSessions: defineTable({
+    token: v.string(),
+    userId: v.string(),
+    email: v.string(),
+    firstName: v.optional(v.string()),
+    lastName: v.optional(v.string()),
+    organizationName: v.optional(v.string()),
+    createdAt: v.number(),
+  }).index("by_token", ["token"]),
 });

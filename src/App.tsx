@@ -6,16 +6,21 @@ import {
   AlertTriangle,
   Anchor,
   Box,
+  Brain,
   CheckCircle2,
   Database,
   Flame,
+  GitBranch,
   Globe,
+  LogIn,
   Plus,
   RefreshCw,
   Search,
   ShieldAlert,
   Sparkles,
   Terminal,
+  Volume2,
+  Wrench,
 } from "lucide-react";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
@@ -32,6 +37,22 @@ import { SQL_PRESETS } from "../shared/presets";
 interface AppProps {
   convexConfigured: boolean;
   sentryConfigured: boolean;
+}
+
+interface ComposioToolSummary {
+  slug: string;
+  name: string;
+  toolkit: string;
+  requiredParams: string[];
+  paramCount: number;
+}
+
+interface SupermemoryMatch {
+  id: string;
+  snippet: string;
+  similarity: number;
+  slug?: string;
+  rule?: string;
 }
 
 function renderCell(val: Scalar) {
@@ -92,6 +113,19 @@ function ConvexConnectedWorkbench({ sentryConfigured }: { sentryConfigured: bool
     "all" | "counterexample" | "equivalent_bounded"
   >("all");
   const [activeSlug, setActiveSlug] = useState<string>(SQL_PRESETS[0].slug);
+  const [workosToken, setWorkosToken] = useState<string>(() => {
+    if (typeof window === "undefined") return "";
+    const params = new URLSearchParams(window.location.search);
+    const fromQuery = params.get("workos_session");
+    if (fromQuery) {
+      window.localStorage.setItem("nullwitness_workos_token", fromQuery);
+      params.delete("workos_session");
+      const next = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}`;
+      window.history.replaceState({}, "", next);
+      return fromQuery;
+    }
+    return window.localStorage.getItem("nullwitness_workos_token") ?? "";
+  });
 
   const workspaces = useQuery(api.workspaces.listWorkspaces, {
     searchText: searchText.trim() || undefined,
@@ -100,14 +134,24 @@ function ConvexConnectedWorkbench({ sentryConfigured }: { sentryConfigured: bool
   const activeDetail = useQuery(api.workspaces.getWorkspaceBySlug, {
     slug: activeSlug,
   });
+  const workosSession = useQuery(
+    api.workspaces.getWorkosSession,
+    workosToken ? { token: workosToken } : "skip",
+  );
 
   const seedPresets = useMutation(api.workspaces.seedPresets);
   const saveAndVerify = useMutation(api.workspaces.saveAndVerify);
   const runRepair = useAction(api.mastraRepair.runRepair);
   const importFromUrl = useAction(api.firecrawlImport.importFromUrl);
   const renderWithAnchor = useAction(api.anchorImport.renderAndImportUrl);
+  const importFromGitCafe = useAction(api.gitcafeImport.importFromGitCafe);
   const verifyInSandbox = useAction(api.daytonaVerify.verifyInSandbox);
   const emitPhotonTrace = useAction(api.photonTelemetry.emitRunTrace);
+  const generateAudioBrief = useAction(api.assemblyaiBrief.generateAudioBrief);
+  const rememberWorkspace = useAction(api.supermemoryRecall.rememberWorkspace);
+  const recallSimilar = useAction(api.supermemoryRecall.recallSimilar);
+  const prepareRemediationTools = useAction(api.composioAction.prepareRemediationTools);
+  const getWorkosAuthStatus = useAction(api.workosAuth.getAuthStatus);
 
   const [seeded, setSeeded] = useState(false);
   useEffect(() => {
@@ -127,9 +171,25 @@ function ConvexConnectedWorkbench({ sentryConfigured }: { sentryConfigured: bool
   const [busyRepair, setBusyRepair] = useState(false);
   const [busyImport, setBusyImport] = useState(false);
   const [busyAnchor, setBusyAnchor] = useState(false);
+  const [busyGitCafe, setBusyGitCafe] = useState(false);
   const [busySandbox, setBusySandbox] = useState(false);
   const [busyPhoton, setBusyPhoton] = useState(false);
+  const [busyAudio, setBusyAudio] = useState(false);
+  const [busyMemory, setBusyMemory] = useState(false);
+  const [busyComposio, setBusyComposio] = useState(false);
+  const [workosInfo, setWorkosInfo] = useState<{
+    configured: boolean;
+    loginUrl: string | null;
+    orgCount: number;
+    note: string;
+  } | null>(null);
   const [statusNote, setStatusNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    void getWorkosAuthStatus({})
+      .then((res) => setWorkosInfo(res))
+      .catch(() => {});
+  }, [getWorkosAuthStatus]);
 
   useEffect(() => {
     const ws = activeDetail?.workspace;
@@ -151,6 +211,22 @@ function ConvexConnectedWorkbench({ sentryConfigured }: { sentryConfigured: bool
     const raw = (import.meta.env.VITE_CONVEX_URL as string | undefined) ?? "";
     return raw.replace(".convex.cloud", ".convex.site");
   }, []);
+
+  async function ensureWorkspaceId(): Promise<Id<"workspaces">> {
+    if (activeDetail?.workspace?._id) {
+      return activeDetail.workspace._id;
+    }
+    const saved = await saveAndVerify({
+      slug: activeSlug,
+      title: title.trim() || activeSlug,
+      ddl,
+      originalSql,
+      rewriteSql,
+      watchedUrl: importUrl.trim() || undefined,
+      source: "manual",
+    });
+    return saved.workspaceId;
+  }
 
   async function handleSaveAndSync(nextRewrite?: string) {
     setBusySave(true);
@@ -181,21 +257,10 @@ function ConvexConnectedWorkbench({ sentryConfigured }: { sentryConfigured: bool
   }
 
   async function handleRunMastraRepair() {
-    let wsId: Id<"workspaces"> | undefined = activeDetail?.workspace?._id;
     setBusyRepair(true);
     setStatusNote(null);
     try {
-      if (!wsId) {
-        const res = await saveAndVerify({
-          slug: activeSlug,
-          title: title.trim() || activeSlug,
-          ddl,
-          originalSql,
-          rewriteSql,
-          source: "manual",
-        });
-        wsId = res.workspaceId;
-      }
+      const wsId = await ensureWorkspaceId();
       await runRepair({ workspaceId: wsId });
       setStatusNote("Mastra workflow synthesized and machine-verified guarded rewrites.");
     } catch (err) {
@@ -208,50 +273,43 @@ function ConvexConnectedWorkbench({ sentryConfigured }: { sentryConfigured: bool
 
   async function handleFirecrawlImport() {
     if (!importUrl.trim()) return;
-    let wsId: Id<"workspaces"> | undefined = activeDetail?.workspace?._id;
     setBusyImport(true);
     setStatusNote(null);
     try {
-      if (!wsId) {
-        const res = await saveAndVerify({
-          slug: activeSlug,
-          title: title.trim() || activeSlug,
-          ddl,
-          originalSql,
-          rewriteSql,
-          watchedUrl: importUrl.trim(),
-          source: "manual",
-        });
-        wsId = res.workspaceId;
-      }
+      const wsId = await ensureWorkspaceId();
       const res = await importFromUrl({ workspaceId: wsId, url: importUrl.trim() });
       setStatusNote(res.note);
     } catch (err) {
       Sentry.captureException(err);
-      setStatusNote(err instanceof Error ? err.message : "Import failed.");
+      setStatusNote(err instanceof Error ? err.message : "Firecrawl import failed.");
     } finally {
       setBusyImport(false);
     }
   }
 
+  async function handleGitCafeImport() {
+    const target = importUrl.trim() || "https://git.cafe/theo/t3code/llms.txt";
+    setImportUrl(target);
+    setBusyGitCafe(true);
+    setStatusNote(null);
+    try {
+      const wsId = await ensureWorkspaceId();
+      const res = await importFromGitCafe({ workspaceId: wsId, url: target });
+      setStatusNote(res.note);
+    } catch (err) {
+      Sentry.captureException(err);
+      setStatusNote(err instanceof Error ? err.message : "Git Cafe import failed.");
+    } finally {
+      setBusyGitCafe(false);
+    }
+  }
+
   async function handleAnchorImport() {
     if (!importUrl.trim()) return;
-    let wsId: Id<"workspaces"> | undefined = activeDetail?.workspace?._id;
     setBusyAnchor(true);
     setStatusNote(null);
     try {
-      if (!wsId) {
-        const res = await saveAndVerify({
-          slug: activeSlug,
-          title: title.trim() || activeSlug,
-          ddl,
-          originalSql,
-          rewriteSql,
-          watchedUrl: importUrl.trim(),
-          source: "manual",
-        });
-        wsId = res.workspaceId;
-      }
+      const wsId = await ensureWorkspaceId();
       Sentry.addBreadcrumb({
         category: "nullwitness.anchorbrowser",
         message: `Rendering SQL URL in Anchor Browser for ${activeSlug}`,
@@ -323,6 +381,54 @@ function ConvexConnectedWorkbench({ sentryConfigured }: { sentryConfigured: bool
     }
   }
 
+  async function handleAssemblyAiBrief() {
+    setBusyAudio(true);
+    setStatusNote(null);
+    try {
+      const wsId = await ensureWorkspaceId();
+      const res = await generateAudioBrief({ workspaceId: wsId });
+      setStatusNote(res.note);
+    } catch (err) {
+      Sentry.captureException(err);
+      setStatusNote(err instanceof Error ? err.message : "AssemblyAI narration failed.");
+    } finally {
+      setBusyAudio(false);
+    }
+  }
+
+  async function handleSupermemoryAction(mode: "remember" | "recall") {
+    setBusyMemory(true);
+    setStatusNote(null);
+    try {
+      const wsId = await ensureWorkspaceId();
+      const res =
+        mode === "remember"
+          ? await rememberWorkspace({ workspaceId: wsId })
+          : await recallSimilar({ workspaceId: wsId });
+      setStatusNote(res.note);
+    } catch (err) {
+      Sentry.captureException(err);
+      setStatusNote(err instanceof Error ? err.message : "Supermemory sync failed.");
+    } finally {
+      setBusyMemory(false);
+    }
+  }
+
+  async function handleComposioTools() {
+    setBusyComposio(true);
+    setStatusNote(null);
+    try {
+      const wsId = await ensureWorkspaceId();
+      const res = await prepareRemediationTools({ workspaceId: wsId });
+      setStatusNote(res.note);
+    } catch (err) {
+      Sentry.captureException(err);
+      setStatusNote(err instanceof Error ? err.message : "Composio tool schema fetch failed.");
+    } finally {
+      setBusyComposio(false);
+    }
+  }
+
   function handleNewWorkspace() {
     const slug = `custom-${Date.now().toString(36)}`;
     setActiveSlug(slug);
@@ -352,6 +458,29 @@ function ConvexConnectedWorkbench({ sentryConfigured }: { sentryConfigured: bool
     return [];
   }, [activeDetail?.repairs, liveAnalysis.status, ddl, originalSql, rewriteSql]);
 
+  const latestAudio = activeDetail?.audioBriefs?.[0];
+  const latestMemory = activeDetail?.memoryRuns?.[0];
+  const latestRecall = activeDetail?.memoryRuns?.find((m) => m.action === "recall");
+  const latestComposio = activeDetail?.composioRuns?.[0];
+
+  let recallMatches: SupermemoryMatch[] = [];
+  if (latestRecall?.matchesJson) {
+    try {
+      recallMatches = JSON.parse(latestRecall.matchesJson) as SupermemoryMatch[];
+    } catch {
+      recallMatches = [];
+    }
+  }
+
+  let composioTools: ComposioToolSummary[] = [];
+  if (latestComposio?.schemaSummaryJson) {
+    try {
+      composioTools = JSON.parse(latestComposio.schemaSummaryJson) as ComposioToolSummary[];
+    } catch {
+      composioTools = [];
+    }
+  }
+
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -363,14 +492,42 @@ function ConvexConnectedWorkbench({ sentryConfigured }: { sentryConfigured: bool
           </div>
         </div>
         <div className="partner-strip">
-          <span className="pill pill-ok">Convex Live</span>
-          <span className="pill pill-ok">Daytona Sandbox</span>
-          <span className="pill pill-ok">Photon Insights</span>
-          <span className="pill pill-accent">Anchor Browser</span>
-          <span className="pill pill-accent">Mastra Repair</span>
-          <span className="pill pill-warn">Firecrawl</span>
-          <span className="pill">Revyl Verify</span>
+          <span className="pill pill-ok">Convex + RateLimiter</span>
+          <span className="pill pill-ok">Daytona</span>
+          <span className="pill pill-ok">Photon</span>
+          <span className="pill pill-ok">Firecrawl</span>
+          <span className="pill pill-accent">Mastra</span>
+          <span className="pill pill-accent">AssemblyAI</span>
+          <span className="pill pill-accent">Supermemory</span>
+          <span className="pill pill-accent">Composio</span>
+          <span className="pill">Git Cafe</span>
+          <span className="pill">Revyl</span>
           <span className="pill">Sentry {sentryConfigured ? "Active" : "Wired"}</span>
+          {workosSession ? (
+            <button
+              type="button"
+              className="btn"
+              style={{ padding: "4px 10px", fontSize: 12 }}
+              onClick={() => {
+                window.localStorage.removeItem("nullwitness_workos_token");
+                setWorkosToken("");
+              }}
+            >
+              WorkOS: {workosSession.email} (Sign out)
+            </button>
+          ) : (
+            <a
+              className="btn"
+              style={{ padding: "4px 10px", fontSize: 12, textDecoration: "none" }}
+              href={
+                workosInfo?.loginUrl ??
+                `${convexSiteUrl || "https://dapper-avocet-906.convex.site"}/api/workos/login`
+              }
+              title="Optional WorkOS AuthKit sign-in — workbench works without signing in"
+            >
+              <LogIn size={13} /> WorkOS AuthKit
+            </a>
+          )}
         </div>
       </header>
 
@@ -482,6 +639,14 @@ function ConvexConnectedWorkbench({ sentryConfigured }: { sentryConfigured: bool
                 disabled={busyRepair || liveAnalysis.status !== "counterexample"}
               >
                 <Sparkles size={14} /> {busyRepair ? "Running Mastra..." : "Synthesize Guard (Mastra)"}
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => void handleAssemblyAiBrief()}
+                disabled={busyAudio || liveAnalysis.status === "parse_error"}
+              >
+                <Volume2 size={14} /> {busyAudio ? "Narrating..." : "Narrate Brief (AssemblyAI)"}
               </button>
             </div>
           </div>
@@ -750,7 +915,160 @@ function ConvexConnectedWorkbench({ sentryConfigured }: { sentryConfigured: bool
             })()}
           </section>
 
-          {/* Mastra Guarded Repairs + Firecrawl URL Importer */}
+          {/* Voice (AssemblyAI), Memory (Supermemory), & Remediation (Composio + WorkOS) */}
+          <section className="two-col">
+            <div className="card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+              <div>
+                <div className="card-header">
+                  <h3 className="card-title">
+                    <Volume2 size={15} /> AssemblyAI Spoken Diagnostic Brief
+                  </h3>
+                  <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                    <span className="pill pill-accent">assemblyai-tts-1-1</span>
+                    <button
+                      type="button"
+                      className="btn"
+                      style={{ padding: "4px 10px", fontSize: 12 }}
+                      onClick={() => void handleAssemblyAiBrief()}
+                      disabled={busyAudio}
+                    >
+                      <Volume2 size={13} /> {busyAudio ? "Synthesizing..." : "Generate Audio"}
+                    </button>
+                  </div>
+                </div>
+                {latestAudio?.audioUrl ? (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                      <span className="pill pill-ok">{latestAudio.model}</span>
+                      <span className="pill">{(latestAudio.durationMs / 1000).toFixed(1)}s WAV</span>
+                      <span className="pill">Convex Storage</span>
+                    </div>
+                    <audio controls src={latestAudio.audioUrl} style={{ width: "100%", height: 36 }} />
+                    <p style={{ margin: 0, fontSize: 12, color: "var(--muted)" }}>
+                      {latestAudio.script}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="empty-note">
+                    Synthesize a spoken explanation of this 3VL counterexample and verified SQL guard via AssemblyAI TTS-1.1, persisted in Convex File Storage.
+                  </div>
+                )}
+              </div>
+
+              <div style={{ borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+                <div className="card-header">
+                  <h3 className="card-title">
+                    <Brain size={15} /> Supermemory 3VL Pattern Recall
+                  </h3>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      className="btn"
+                      style={{ padding: "4px 9px", fontSize: 12 }}
+                      onClick={() => void handleSupermemoryAction("remember")}
+                      disabled={busyMemory}
+                    >
+                      Save Pattern
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      style={{ padding: "4px 9px", fontSize: 12 }}
+                      onClick={() => void handleSupermemoryAction("recall")}
+                      disabled={busyMemory}
+                    >
+                      {busyMemory ? "Syncing..." : "Recall Similar"}
+                    </button>
+                  </div>
+                </div>
+                {latestMemory && (
+                  <p style={{ margin: "0 0 8px", fontSize: 12, color: "var(--muted)" }}>
+                    {latestMemory.note}
+                  </p>
+                )}
+                {recallMatches.length > 0 ? (
+                  <ul className="trace-list">
+                    {recallMatches.map((m, idx) => (
+                      <li key={idx}>
+                        <strong>sim {m.similarity.toFixed(2)}</strong>
+                        {m.slug ? ` (${m.slug})` : ""}: {m.snippet}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <div className="empty-note">
+                    Index verified NULL failure modes into Supermemory and recall past guarded SQL fixes across workspaces.
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+              <div>
+                <div className="card-header">
+                  <h3 className="card-title">
+                    <Wrench size={15} /> Composio GitHub Remediation Schema
+                  </h3>
+                  <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                    <span className="pill pill-accent">@composio/core</span>
+                    <button
+                      type="button"
+                      className="btn"
+                      style={{ padding: "4px 10px", fontSize: 12 }}
+                      onClick={() => void handleComposioTools()}
+                      disabled={busyComposio}
+                    >
+                      <Wrench size={13} /> {busyComposio ? "Loading..." : "Prepare PR Guard"}
+                    </button>
+                  </div>
+                </div>
+                {latestComposio ? (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                      {composioTools.map((t) => (
+                        <span className="pill pill-ok" key={t.slug}>
+                          {t.slug} ({t.paramCount} params)
+                        </span>
+                      ))}
+                      <span className="pill">{latestComposio.elapsedMs} ms</span>
+                    </div>
+                    <details open>
+                      <summary style={{ cursor: "pointer", fontSize: 12, color: "var(--muted)" }}>
+                        Schema-validated PR audit comment payload
+                      </summary>
+                      <pre className="code-block" style={{ marginTop: 6, maxHeight: 180 }}>
+                        {latestComposio.draftComment}
+                      </pre>
+                    </details>
+                  </div>
+                ) : (
+                  <div className="empty-note">
+                    Query live GitHub PR/Issue tool schemas from Composio and build a ready-to-post audit comment containing the minimal NULL counterexample and Mastra guard.
+                  </div>
+                )}
+              </div>
+
+              <div style={{ borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+                <div className="card-header" style={{ marginBottom: 6 }}>
+                  <h3 className="card-title">
+                    <LogIn size={15} /> WorkOS AuthKit Team Identity
+                  </h3>
+                  <span className={`pill ${workosInfo?.configured ? "pill-ok" : "pill-warn"}`}>
+                    {workosInfo?.configured
+                      ? `Live (${workosInfo.orgCount} org)`
+                      : "Checking WorkOS..."}
+                  </span>
+                </div>
+                <p style={{ margin: 0, fontSize: 12, color: "var(--muted)" }}>
+                  {workosSession
+                    ? `Authenticated via WorkOS AuthKit as ${workosSession.email}.`
+                    : "Public workbench runs with zero sign-in friction. Sign in with WorkOS AuthKit anytime for enterprise SSO session attribution."}
+                </p>
+              </div>
+            </div>
+          </section>
+
+          {/* Mastra Guarded Repairs + Firecrawl / Git Cafe / Anchor Browser Importer */}
           <section className="two-col">
             <div className="card">
               <div className="card-header">
@@ -806,19 +1124,40 @@ function ConvexConnectedWorkbench({ sentryConfigured }: { sentryConfigured: bool
               <div>
                 <div className="card-header">
                   <h3 className="card-title">
-                    <Flame size={15} /> Import SQL via Firecrawl or Anchor Browser
+                    <Flame size={15} /> Import SQL via Firecrawl, Git Cafe, or Anchor Browser
                   </h3>
                   <span className="pill pill-warn">Cron re-checked every 6h</span>
                 </div>
-                <p style={{ margin: "0 0 10px", fontSize: 12.5, color: "var(--muted)" }}>
-                  Paste a public docs page, PR diff, or raw GitHub SQL URL. Scrape markdown with{" "}
-                  <code>@mendable/firecrawl-js</code> or render JS-heavy pages in cloud Chromium with{" "}
-                  <code>anchorbrowser</code> Web Unlocker.
+                <p style={{ margin: "0 0 8px", fontSize: 12.5, color: "var(--muted)" }}>
+                  Scrape SQL docs live with <code>@mendable/firecrawl-js</code>, pull native Markdown or PR{" "}
+                  <code>diffs.md</code> from <code>git.cafe</code>, or render JS pages via <code>anchorbrowser</code>.
                 </p>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
+                  <button
+                    type="button"
+                    className="btn"
+                    style={{ padding: "3px 8px", fontSize: 11 }}
+                    onClick={() =>
+                      setImportUrl(
+                        "https://raw.githubusercontent.com/zuhalsicim/nullwitness/main/README.md",
+                      )
+                    }
+                  >
+                    Sample Firecrawl URL
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    style={{ padding: "3px 8px", fontSize: 11 }}
+                    onClick={() => setImportUrl("https://git.cafe/theo/t3code/llms.txt")}
+                  >
+                    Sample Git Cafe URL
+                  </button>
+                </div>
                 <div className="inline-form">
                   <input
                     className="input"
-                    placeholder="https://raw.githubusercontent.com/..."
+                    placeholder="https://raw.githubusercontent.com/... or https://git.cafe/..."
                     value={importUrl}
                     onChange={(e) => setImportUrl(e.target.value)}
                   />
@@ -826,15 +1165,23 @@ function ConvexConnectedWorkbench({ sentryConfigured }: { sentryConfigured: bool
                     type="button"
                     className="btn"
                     onClick={() => void handleFirecrawlImport()}
-                    disabled={busyImport || busyAnchor || !importUrl.trim()}
+                    disabled={busyImport || busyAnchor || busyGitCafe || !importUrl.trim()}
                   >
                     <Globe size={14} /> {busyImport ? "Scraping..." : "Firecrawl"}
                   </button>
                   <button
                     type="button"
                     className="btn"
+                    onClick={() => void handleGitCafeImport()}
+                    disabled={busyGitCafe || busyImport || busyAnchor}
+                  >
+                    <GitBranch size={14} /> {busyGitCafe ? "Fetching..." : "Git Cafe"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
                     onClick={() => void handleAnchorImport()}
-                    disabled={busyAnchor || busyImport || !importUrl.trim()}
+                    disabled={busyAnchor || busyImport || busyGitCafe || !importUrl.trim()}
                   >
                     <Anchor size={14} /> {busyAnchor ? "Rendering..." : "Anchor Browser"}
                   </button>

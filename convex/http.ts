@@ -1,6 +1,6 @@
 import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
-import { internal } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import { analyzeRewrite, proposeGuardedRewrites } from "../shared/sql3vl";
 
 const http = httpRouter();
@@ -11,6 +11,8 @@ const CORS_HEADERS = {
   "Access-Control-Allow-Headers": "Content-Type",
   "Content-Type": "application/json",
 };
+
+const APP_BASE_URL = "https://zuhalsicimkaradavut.com/nullwitness/";
 
 http.route({
   path: "/api/health",
@@ -25,11 +27,17 @@ http.route({
           "convex",
           "daytona",
           "photon",
-          "anchorbrowser",
           "firecrawl",
           "mastra",
           "revyl",
           "sentry",
+          "assemblyai",
+          "supermemory",
+          "composio",
+          "workos",
+          "gitcafe",
+          "entire",
+          "anchorbrowser",
         ],
       }),
       { status: 200, headers: CORS_HEADERS },
@@ -134,6 +142,43 @@ http.route({
           error: err instanceof Error ? err.message : String(err),
         }),
         { status: 400, headers: CORS_HEADERS },
+      );
+    }
+  }),
+});
+
+http.route({
+  path: "/api/workos/login",
+  method: "GET",
+  handler: httpAction(async (ctx) => {
+    const info = await ctx.runAction(api.workosAuth.getAuthStatus, {});
+    if (!info.configured || !info.loginUrl) {
+      return new Response(JSON.stringify({ ok: false, error: info.note }), {
+        status: 503,
+        headers: CORS_HEADERS,
+      });
+    }
+    return Response.redirect(info.loginUrl, 302);
+  }),
+});
+
+http.route({
+  path: "/api/workos/callback",
+  method: "GET",
+  handler: httpAction(async (ctx, request) => {
+    const url = new URL(request.url);
+    const code = url.searchParams.get("code");
+    if (!code) {
+      return Response.redirect(`${APP_BASE_URL}?workos_error=missing_code`, 302);
+    }
+    try {
+      const res = await ctx.runAction(internal.workosAuth.completeCallbackInternal, { code });
+      return Response.redirect(`${APP_BASE_URL}?workos_session=${encodeURIComponent(res.token)}`, 302);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "auth_failed";
+      return Response.redirect(
+        `${APP_BASE_URL}?workos_error=${encodeURIComponent(msg.slice(0, 120))}`,
+        302,
       );
     }
   }),

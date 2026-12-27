@@ -1,7 +1,7 @@
 "use node";
 
 import { v } from "convex/values";
-import FirecrawlApp from "@mendable/firecrawl-js";
+import Firecrawl from "@mendable/firecrawl-js";
 import { action, internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { analyzeRewrite } from "../shared/sql3vl";
@@ -16,16 +16,19 @@ function extractSqlBlocks(markdown: string): {
 }
 
 async function scrapePageMarkdown(url: string): Promise<{ markdown: string; provider: string }> {
-  const apiKey = process.env.FIRECRAWL_API_KEY;
+  const apiKey = process.env.FIRECRAWL_API_KEY?.trim();
   if (apiKey) {
-    const app = new FirecrawlApp({ apiKey });
-    const response = await app.scrapeUrl(url, { formats: ["markdown"] });
-    if (response.success && response.markdown) {
-      return { markdown: response.markdown, provider: "firecrawl" };
+    const app = new Firecrawl({ apiKey });
+    const response = (await app.scrape(url, { formats: ["markdown"] })) as {
+      markdown?: string;
+      data?: { markdown?: string };
+      error?: string;
+    };
+    const markdown = response?.markdown ?? response?.data?.markdown;
+    if (markdown) {
+      return { markdown, provider: "firecrawl" };
     }
-    throw new Error(
-      `Firecrawl scrape failed: ${"error" in response ? String(response.error) : "unknown error"}`,
-    );
+    throw new Error(`Firecrawl scrape returned no markdown: ${response?.error ?? "empty response"}`);
   }
 
   // Fallback direct fetch when FIRECRAWL_API_KEY is not configured in local dev

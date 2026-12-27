@@ -12,16 +12,21 @@
     "verify:revyl": "node .revyl/nullwitness.verify.mts"
   },
   "dependencies": {
+    "@composio/core": "^0.36.0",
+    "@convex-dev/rate-limiter": "^0.5.0",
     "@daytona/sdk": "^2.20.0",
     "@mastra/core": "^1.91.0",
     "@mendable/firecrawl-js": "^4.61.0",
     "@photon-ai/api": "^0.18.0",
     "@sentry/react": "^9.12.0",
+    "@workos-inc/node": "^12.6.0",
     "anchorbrowser": "^1.0.0",
+    "assemblyai": "^4.45.0",
     "convex": "^1.23.0",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
+    "supermemory": "^5.1.7",
     "zod": "^4.6.7"
   },
   "devDependencies": {
