@@ -20,6 +20,7 @@ import type * as mastraRepair from "../mastraRepair.js";
 import type * as photonTelemetry from "../photonTelemetry.js";
 import type * as rateLimits from "../rateLimits.js";
 import type * as supermemoryRecall from "../supermemoryRecall.js";
+import type * as tregSearch from "../tregSearch.js";
 import type * as workosAuth from "../workosAuth.js";
 import type * as workspaces from "../workspaces.js";
 
@@ -42,6 +43,7 @@ declare const fullApi: ApiFromModules<{
   photonTelemetry: typeof photonTelemetry;
   rateLimits: typeof rateLimits;
   supermemoryRecall: typeof supermemoryRecall;
+  tregSearch: typeof tregSearch;
   workosAuth: typeof workosAuth;
   workspaces: typeof workspaces;
 }>;
