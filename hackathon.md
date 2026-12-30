@@ -8,12 +8,12 @@
 - **Frontend:** Other
 - **Convex deployment:** https://dapper-avocet-906.convex.cloud
 - **Components:** @convex-dev/rate-limiter
-- **Partner stack:** convex, daytona, photon, firecrawl, mastra, revyl, sentry, assemblyai, supermemory, composio, workos, gitcafe, treg, entire
+- **Partner stack:** convex, daytona, photon, firecrawl, mastra, revyl, sentry, assemblyai, supermemory, composio, workos, gitcafe, treg, entire, anchorbrowser
 - **Convex features:** schema, tables, indexes, full-text search, queries, mutations, actions, HTTP actions, crons, scheduled functions, file storage, realtime queries, registered component
 - **Auth:** WorkOS AuthKit (optional, public workbench remains no-login)
 - **AI models:** assemblyai-tts-1-1
 - **Started:** 2026-12-26T12:24:48Z
-- **Last updated:** 2026-12-27T13:20:00Z
+- **Last updated:** 2026-12-30T13:45:00Z
 
 ## Partner evidence
 
@@ -31,8 +31,7 @@
 - **Revyl:** checks in `@revyl/verify` configuration (`verify.config.ts`, pinned to Revyl web app `64c3023b-c789-4a00-a5d6-eeff0c90519d`) and a natural-language cloud browser verification script (`.revyl/nullwitness.verify.mts`, `npm run verify:revyl`), with a passing 4-step live cloud browser verification run (`NullWitness Daytona Verification`, `1m 6s`, 4/4 steps passed at `https://app.revyl.ai/sessions/7d1556a1-17a3-4009-84f7-ab51d6a95157`) (`verify.config.ts`, `.revyl/nullwitness.verify.mts`, `package.json`)
 - **Sentry:** client `ErrorBoundary`, breadcrumbs, exception capture, and browser tracing active in production builds via `VITE_SENTRY_DSN` (`src/main.tsx`, `src/App.tsx`, `.github/workflows/ci-and-pages.yml`)
 - **Entire:** initialized with Entire CLI (`entire enable --agent antigravity`), committing `.entire/settings.json`, `.entire/.gitignore`, and `.agents/hooks.json` with local-only push privacy (`.entire/settings.json`, `.agents/hooks.json`)
-
-*(Note: `convex/anchorImport.ts` is also checked in for `anchorbrowser` Web Unlocker support, pending `ANCHORBROWSER_API_KEY` activation and therefore excluded from the live `Partner stack` claim above until live.)*
+- **Anchor Browser:** live Web Unlocker (`POST https://api.anchorbrowser.io/v1/tools/fetch/webpage` with `ANCHORBROWSER_API_KEY` configured on production `dapper-avocet-906.convex.cloud`), verified live rendering `279,020` bytes in `2,397 ms` and extracting `CREATE TABLE` DDL + `2` `SELECT` queries (`status: "ok"`, `brokenRewrites: 1`) persisted into `watchRuns` (`convex/anchorImport.ts`, `src/App.tsx`)
 
 ## Log
 
@@ -65,3 +64,6 @@ Completed end-to-end production hardening across all 14 live partners:
 - **Photon signed webhooks:** registered destination `pho_whd_01mavt00z1e8mswfxe0xka4fj9` (`https://dapper-avocet-906.convex.site/api/photon`), configured `PHOTON_WEBHOOK_SECRET` on Convex production, and verified `HTTP 200` on a live cryptographically signed `webhook.ping` alongside live `Succeeded` Agent Runs in Photon Insights.
 - **WorkOS AuthKit E2E:** completed a real OAuth sign-in round-trip through `/api/workos/login` -> WorkOS AuthKit -> `/api/workos/callback` -> `workosSessions` -> authenticated live UI header badge.
 - **Supermemory multi-preset recall & Composio Instant:** indexed all 6 SQL 3VL preset counterexamples into `nullwitness-sql-3vl` and enabled Composio Instant on the project.
+
+### 2026-12-30
+Activated `ANCHORBROWSER_API_KEY` on Convex production deployment `dapper-avocet-906.convex.cloud` (using Build Break `ANCHORBREAK100` credits) and verified `anchorImport:renderAndImportUrl` live against `README.md` (`status: "ok"`, `279,020` rendered bytes in `2,397 ms`, extracted `2` `SELECT` queries + `DDL`, `brokenRewrites: 1`), bringing NullWitness to 15 live verified Build Break partners.
